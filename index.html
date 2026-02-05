@@ -1,0 +1,1134 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Localization Converter • Excel ↔ JSON</title>
+
+    <!-- SheetJS (XLSX) for Excel → JSON -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- ExcelJS for JSON → Excel (preserves styles) -->
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+
+    <style>
+        :root{
+          /* Accenture-ish purple */
+          --bg: #0b0614;
+          --panel: rgba(255,255,255,0.06);
+          --panel-2: rgba(255,255,255,0.09);
+          --text: rgba(255,255,255,0.92);
+          --muted: rgba(255,255,255,0.68);
+          --border: rgba(255,255,255,0.12);
+          --accent: #a100ff; /* Accenture purple */
+          --accent-2: #d07bff;
+          --good: #3ddc97;
+          --warn: #ffcc66;
+          --bad: #ff5d5d;
+          --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+          --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+        }
+
+        *{ box-sizing: border-box; }
+        body{
+          margin: 0;
+          font-family: var(--sans);
+          color: var(--text);
+          background:
+            radial-gradient(900px 500px at 15% 10%, rgba(161,0,255,0.28), transparent 60%),
+            radial-gradient(900px 500px at 85% 10%, rgba(208,123,255,0.18), transparent 60%),
+            radial-gradient(1200px 700px at 50% 100%, rgba(161,0,255,0.12), transparent 60%),
+            linear-gradient(180deg, var(--bg), #070410 60%, #05030d);
+          min-height: 100vh;
+        }
+
+        header{
+          padding: 28px 18px 18px;
+          max-width: 1100px;
+          margin: 0 auto;
+        }
+        .brand{
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .logo{
+          width: 38px; height: 38px;
+          border-radius: 12px;
+          background: linear-gradient(135deg, rgba(161,0,255,1), rgba(208,123,255,1));
+          box-shadow: 0 8px 24px rgba(161,0,255,0.35);
+        }
+        h1{
+          font-size: 20px;
+          margin: 0;
+          letter-spacing: 0.2px;
+        }
+        .subtitle{
+          margin: 10px 0 0;
+          color: var(--muted);
+          line-height: 1.4;
+          font-size: 14px;
+          max-width: 900px;
+        }
+
+        main{
+          max-width: 1100px;
+          margin: 0 auto;
+          padding: 0 18px 28px;
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 14px;
+        }
+
+        .grid{
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 14px;
+        }
+        @media (min-width: 980px){
+          .grid{
+            grid-template-columns: 1.1fr 0.9fr;
+          }
+        }
+
+        .card{
+          background: var(--panel);
+          border: 1px solid var(--border);
+          border-radius: 18px;
+          padding: 16px;
+          box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+          backdrop-filter: blur(10px);
+        }
+        .card h2{
+          margin: 0 0 10px;
+          font-size: 14px;
+          font-weight: 700;
+          letter-spacing: 0.4px;
+          text-transform: uppercase;
+          color: rgba(255,255,255,0.80);
+        }
+        .row{
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+        @media (min-width: 720px){
+          .row.two{
+            grid-template-columns: 1fr 1fr;
+          }
+        }
+
+        .field{
+          background: var(--panel-2);
+          border: 1px solid var(--border);
+          border-radius: 14px;
+          padding: 12px;
+        }
+        .field label{
+          display: block;
+          font-size: 12px;
+          color: var(--muted);
+          margin-bottom: 8px;
+        }
+        .field input[type="file"]{
+          width: 100%;
+          color: var(--text);
+        }
+        .hint{
+          font-size: 12px;
+          color: var(--muted);
+          margin-top: 8px;
+          line-height: 1.35;
+        }
+
+        .actions{
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-top: 10px;
+        }
+        button{
+          border: 1px solid transparent;
+          border-radius: 12px;
+          padding: 10px 12px;
+          font-weight: 700;
+          letter-spacing: 0.2px;
+          cursor: pointer;
+          color: var(--text);
+          background: rgba(255,255,255,0.10);
+          border-color: rgba(255,255,255,0.14);
+          transition: transform 0.05s ease, background 0.2s ease, border-color 0.2s ease;
+        }
+        button:hover{ background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.18); }
+        button:active{ transform: translateY(1px); }
+        button.primary{
+          background: linear-gradient(135deg, rgba(161,0,255,1), rgba(208,123,255,1));
+          border-color: rgba(255,255,255,0.18);
+          box-shadow: 0 10px 24px rgba(161,0,255,0.30);
+        }
+        button.primary:hover{
+          box-shadow: 0 12px 28px rgba(161,0,255,0.38);
+        }
+        button:disabled{
+          opacity: 0.5;
+          cursor: not-allowed;
+          box-shadow: none !important;
+        }
+
+        .pill{
+          display:inline-flex;
+          align-items:center;
+          gap:8px;
+          border:1px solid var(--border);
+          background: rgba(255,255,255,0.06);
+          border-radius: 999px;
+          padding: 6px 10px;
+          font-size: 12px;
+          color: var(--muted);
+          margin-right: 8px;
+        }
+        .dot{ width: 8px; height: 8px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 0 3px rgba(161,0,255,0.18); }
+
+        .log{
+          background: rgba(0,0,0,0.25);
+          border: 1px solid rgba(255,255,255,0.10);
+          border-radius: 14px;
+          padding: 12px;
+          min-height: 80px;
+          max-height: 320px;
+          font-family: var(--mono);
+          font-size: 12px;
+          line-height: 1.5;
+          overflow: auto;
+          white-space: pre-wrap;
+        }
+        .log.preview{
+          max-height: 280px;
+        }
+        .log.global-log{
+          min-height: 60px;
+          max-height: 120px;
+        }
+
+        .kpi{
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-top: 8px;
+        }
+        .kpi .box{
+          flex: 1 1 160px;
+          background: rgba(255,255,255,0.06);
+          border: 1px solid var(--border);
+          border-radius: 14px;
+          padding: 10px;
+        }
+        .kpi .box .label{
+          font-size: 12px;
+          color: var(--muted);
+          margin-bottom: 6px;
+        }
+        .kpi .box .value{
+          font-weight: 800;
+          font-size: 16px;
+          color: rgba(255,255,255,0.92);
+        }
+
+        .footer{
+          max-width: 1100px;
+          margin: 0 auto;
+          padding: 0 18px 26px;
+          color: var(--muted);
+          font-size: 12px;
+          line-height: 1.45;
+        }
+        a{ color: var(--accent-2); text-decoration: none; }
+        a:hover{ text-decoration: underline; }
+
+        /* Drag & Drop Upload Styles */
+        .upload-area {
+          position: relative;
+          border: 2px dashed var(--border);
+          border-radius: 12px;
+          padding: 24px 16px;
+          text-align: center;
+          cursor: pointer;
+          transition: all 0.2s ease;
+          background: rgba(255,255,255,0.02);
+        }
+        .upload-area:hover, .upload-area.dragover {
+          border-color: var(--accent);
+          background: rgba(161,0,255,0.08);
+        }
+        .upload-content {
+          pointer-events: none;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 8px;
+        }
+        .upload-icon {
+          font-size: 24px;
+          opacity: 0.8;
+          margin-bottom: 4px;
+        }
+        .upload-text {
+          font-size: 13px;
+          color: var(--muted);
+        }
+        .file-name {
+          font-size: 13px;
+          color: var(--accent-2);
+          font-weight: 700;
+          margin-top: 6px;
+          word-break: break-all;
+        }
+        .hidden-input {
+          position: absolute;
+          top: 0; left: 0;
+          width: 100% !important;
+          height: 100% !important;
+          opacity: 0;
+          cursor: pointer;
+          z-index: 10;
+        }
+        .icon-btn {
+          width: 40px;
+          height: 40px;
+          padding: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 18px;
+          border-radius: 10px;
+        }
+        .icon-btn:disabled {
+          opacity: 0.4;
+        }
+        .actions-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-top: 12px;
+        }
+        .template-auto {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 10px 14px;
+          background: rgba(61,220,151,0.12);
+          border: 1px solid rgba(61,220,151,0.25);
+          border-radius: 10px;
+          font-size: 13px;
+          color: var(--good);
+        }
+        .template-auto .icon { font-size: 16px; }
+
+        .action-field {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .action-buttons {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 12px;
+        }
+        .big-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 14px 24px;
+          font-size: 15px;
+          border-radius: 14px;
+        }
+        .secondary-actions {
+          display: flex;
+          gap: 8px;
+        }
+    </style>
+</head>
+
+<body>
+<header>
+    <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+            <h1>Localization Converter • Excel ↔ JSON</h1>
+            <p class="subtitle">
+                Funziona al 100% nel browser (GitHub Pages). Supporta <b>single sheet</b> “locales” con colonne
+                <code style="font-family:var(--mono);color:rgba(255,255,255,0.9)">key | it | us | … | note</code>.
+                Per esportare XLSX preservando lo stile usa un <b>template</b> (caricalo qui sotto).
+            </p>
+        </div>
+    </div>
+</header>
+
+<main>
+    <div class="grid">
+        <section class="card">
+            <h2>1) Excel → JSON</h2>
+
+            <div class="row two">
+                <div class="field">
+                    <label>Carica Excel (XLSX)</label>
+                    <div class="upload-area" id="dropZoneXlsx">
+                        <input id="xlsxInput" type="file" accept=".xlsx" class="hidden-input" />
+                        <div class="upload-content">
+                            <div class="upload-icon">📂</div>
+                            <div class="upload-text">Trascina qui il file o clicca per caricare</div>
+                            <div class="file-name" id="fileNameXlsx"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="field action-field">
+                    <div class="action-buttons">
+                        <button id="btnExcelToJson" class="primary big-btn" disabled>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+                            Genera JSON
+                        </button>
+                        <div class="secondary-actions">
+                            <button id="btnDownloadJson" class="icon-btn" disabled title="Scarica JSON">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            </button>
+                            <button id="btnCopyJson" class="icon-btn" disabled title="Copia JSON">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kpi">
+                <div class="box">
+                    <div class="label">Lingue trovate</div>
+                    <div class="value" id="kpiLocales">-</div>
+                </div>
+                <div class="box">
+                    <div class="label">Chiavi</div>
+                    <div class="value" id="kpiKeys">-</div>
+                </div>
+                <div class="box">
+                    <div class="label">Warning</div>
+                    <div class="value" id="kpiWarn">-</div>
+                </div>
+                <div class="box">
+                    <div class="label">Errori</div>
+                    <div class="value" id="kpiErr">-</div>
+                </div>
+            </div>
+
+            <div class="field" style="margin-top:12px;">
+                <label>Anteprima JSON</label>
+                <div class="log preview" id="jsonPreview">(carica un xlsx e premi “Genera JSON”)</div>
+            </div>
+        </section>
+
+        <aside class="card">
+            <h2>2) JSON → Excel (con Template)</h2>
+
+            <div class="row">
+                <div class="field">
+                    <label>Carica JSON</label>
+                    <div class="upload-area" id="dropZoneJson">
+                        <input id="jsonInput" type="file" accept=".json,application/json" class="hidden-input" />
+                        <div class="upload-content">
+                            <div class="upload-icon">📄</div>
+                            <div class="upload-text">Trascina qui il JSON o clicca per caricare</div>
+                            <div class="file-name" id="fileNameJson"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="field" id="templateFieldManual">
+                    <label>Carica Template XLSX</label>
+                    <div class="upload-area" id="dropZoneTemplate">
+                        <input id="templateInput" type="file" accept=".xlsx" class="hidden-input" />
+                        <div class="upload-content">
+                            <div class="upload-icon">📊</div>
+                            <div class="upload-text">Trascina qui il Template o clicca</div>
+                            <div class="file-name" id="fileNameTemplate"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="template-auto" id="templateFieldAuto" style="display:none;">
+                    <span class="icon">✅</span>
+                    <span>Template <b>template.xlsx</b> caricato automaticamente</span>
+                </div>
+
+                <div class="actions-row">
+                    <button id="btnJsonToExcel" class="primary" disabled>Genera XLSX</button>
+                    <button id="btnDownloadXlsx" class="icon-btn" disabled title="Scarica XLSX">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <section class="card" style="margin-top: 14px;">
+        <h2>📋 Log</h2>
+        <div class="log global-log" id="logBox">Pronto.</div>
+    </section>
+</main>
+
+<div class="footer">
+    Suggerimento: metti nella repo anche un file <b>template.xlsx</b> e usalo come riferimento standard.
+    Questo tool non invia file a server: tutto avviene nel browser.
+</div>
+
+<script>
+    // ---------- State ----------
+    let excelFile = null;
+    let templateFile = null;
+    let templateArrayBuffer = null;
+    let jsonFile = null;
+
+    let lastJsonObject = null;
+    let lastJsonText = null;
+    let lastXlsxBlob = null;
+
+    // ---------- DOM ----------
+    const xlsxInput = document.getElementById('xlsxInput');
+    const jsonInput = document.getElementById('jsonInput');
+    const templateInput = document.getElementById('templateInput');
+
+    const btnExcelToJson = document.getElementById('btnExcelToJson');
+    const btnDownloadJson = document.getElementById('btnDownloadJson');
+    const btnCopyJson = document.getElementById('btnCopyJson');
+
+    const btnJsonToExcel = document.getElementById('btnJsonToExcel');
+    const btnDownloadXlsx = document.getElementById('btnDownloadXlsx');
+
+    const jsonPreview = document.getElementById('jsonPreview');
+    const logBox = document.getElementById('logBox');
+
+    const kpiLocales = document.getElementById('kpiLocales');
+    const kpiKeys = document.getElementById('kpiKeys');
+    const kpiWarn = document.getElementById('kpiWarn');
+    const kpiErr = document.getElementById('kpiErr');
+
+    // ---------- Helpers ----------
+    function setLog(msg, kind="info"){
+      const prefix = kind === "ok" ? "✅ " : kind === "warn" ? "⚠️ " : kind === "err" ? "❌ " : "ℹ️ ";
+      logBox.textContent = prefix + msg;
+    }
+
+    function downloadBlob(blob, filename){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url), 1500);
+    }
+
+    function readFileAsArrayBuffer(file){
+      return new Promise((resolve, reject)=>{
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = () => reject(fr.error);
+        fr.readAsArrayBuffer(file);
+      });
+    }
+
+    function readFileAsText(file){
+      return new Promise((resolve, reject)=>{
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = () => reject(fr.error);
+        fr.readAsText(file, "utf-8");
+      });
+    }
+
+    function normalizeHeader(h){
+      if (h == null) return "";
+      return String(h).trim();
+    }
+
+    function isEmpty(v){
+      return v == null || String(v).trim() === "";
+    }
+
+    // Excel sheet -> JSON
+    function sheetToJsonSingle(ws){
+      // Convert to array-of-arrays
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: "" });
+      if (!aoa || aoa.length < 2) {
+        return { json: {}, warnings: ["Sheet is empty"], errors: ["No data rows found"], locales: [], keysCount: 0 };
+      }
+
+      const header = aoa[0].map(normalizeHeader);
+      const keyIdx = header.findIndex(h => h.toLowerCase() === "key");
+      const noteIdx = header.findIndex(h => h.toLowerCase() === "note");
+
+      if (keyIdx === -1) {
+        return { json: {}, warnings: [], errors: ["Missing 'key' column in header"], locales: [], keysCount: 0 };
+      }
+
+      // Locale columns: all columns except key and note, and non-empty header
+      const localeCols = [];
+      for (let i=0; i<header.length; i++){
+        const h = header[i];
+        if (!h) continue;
+        if (i === keyIdx) continue;
+        if (i === noteIdx) continue;
+        // treat as locale if it looks like a locale code (we don't enforce)
+        localeCols.push({ idx: i, locale: h });
+      }
+
+      if (localeCols.length === 0){
+        return { json: {}, warnings: [], errors: ["No locale columns found (e.g., 'it', 'us', ...)"], locales: [], keysCount: 0 };
+      }
+
+      const out = {};
+      localeCols.forEach(c => out[c.locale] = {});
+
+      const warnings = [];
+      const errors = [];
+      const seenKeys = new Set();
+
+      let keysCount = 0;
+
+      for (let r=1; r<aoa.length; r++){
+        const row = aoa[r] || [];
+        const key = String(row[keyIdx] ?? "").trim();
+
+        const rowIsEmpty = row.every(v => isEmpty(v));
+        if (rowIsEmpty) continue;
+
+        if (!key){
+          warnings.push(`Row ${r+1}: empty key (skipped)`);
+          continue;
+        }
+        if (key.startsWith("#")){
+          // allow comment/section rows
+          continue;
+        }
+        if (seenKeys.has(key)){
+          errors.push(`Duplicate key '${key}' at row ${r+1}`);
+          continue;
+        }
+        seenKeys.add(key);
+        keysCount++;
+
+        for (const col of localeCols){
+          const val = String(row[col.idx] ?? "").trim();
+          out[col.locale][key] = val;
+          if (!val){
+            warnings.push(`[${col.locale}] missing value for key '${key}' (row ${r+1})`);
+          }
+        }
+      }
+
+      return { json: out, warnings, errors, locales: localeCols.map(c=>c.locale), keysCount };
+    }
+
+    async function excelToJsonFlow(){
+      if (!excelFile) return;
+
+      const buf = await readFileAsArrayBuffer(excelFile);
+      const wb = XLSX.read(buf, { type: "array" });
+
+      const preferred = wb.Sheets["locales"];
+      const ws = preferred || wb.Sheets[wb.SheetNames[0]];
+
+      if (!ws){
+        jsonPreview.textContent = "(nessun foglio trovato)";
+        return;
+      }
+
+      const { json, warnings, errors, locales, keysCount } = sheetToJsonSingle(ws);
+
+      // KPIs
+      kpiLocales.textContent = locales.length ? locales.join(", ") : "-";
+      kpiKeys.textContent = String(keysCount ?? 0);
+      kpiWarn.textContent = String(warnings.length);
+      kpiErr.textContent = String(errors.length);
+
+      if (errors.length){
+        lastJsonObject = null;
+        lastJsonText = null;
+        btnDownloadJson.disabled = true;
+        btnCopyJson.disabled = true;
+        jsonPreview.textContent =
+          "ERRORS:\n" + errors.map(e => " - " + e).join("\n") +
+          (warnings.length ? "\n\nWARNINGS:\n" + warnings.map(w => " - " + w).join("\n") : "");
+        setLog("Conversione fallita: ci sono errori (vedi anteprima).", "err");
+        return;
+      }
+
+      lastJsonObject = json;
+      lastJsonText = JSON.stringify(json, null, 2);
+
+      jsonPreview.textContent =
+        lastJsonText +
+        (warnings.length ? "\n\nWARNINGS:\n" + warnings.map(w => " - " + w).join("\n") : "");
+
+      btnDownloadJson.disabled = false;
+      btnCopyJson.disabled = false;
+      setLog(warnings.length ? `JSON generato con ${warnings.length} warning.` : "JSON generato correttamente.", warnings.length ? "warn" : "ok");
+      
+      // Auto-download JSON
+      const blob = new Blob([lastJsonText], { type: "application/json;charset=utf-8" });
+      downloadBlob(blob, "locales.json");
+    }
+
+    // JSON -> Excel using template
+    function ensureLocalesSheet(wb){
+      if (wb.Sheets["locales"]) return "locales";
+      return wb.SheetNames[0];
+    }
+
+    function unionKeysFromJson(obj){
+      const keys = new Set();
+      for (const locale of Object.keys(obj)){
+        const map = obj[locale] || {};
+        for (const k of Object.keys(map)){
+          keys.add(k);
+        }
+      }
+      return Array.from(keys);
+    }
+
+    async function jsonToExcelFlow(){
+      if (!jsonFile || (!templateFile && !templateArrayBuffer)) return;
+
+      // read & parse JSON
+      let jsonText = await readFileAsText(jsonFile);
+      let obj;
+      try {
+        obj = JSON.parse(jsonText);
+      } catch (e){
+        setLog("JSON non valido (parse error).", "err");
+        return;
+      }
+
+      // basic shape validation
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)){
+        setLog("JSON deve essere un oggetto con chiavi lingua (es. it, us, ...).", "err");
+        return;
+      }
+
+      const locales = Object.keys(obj).filter(k => obj[k] && typeof obj[k] === "object" && !Array.isArray(obj[k]));
+      if (!locales.length){
+        setLog("JSON non contiene lingue valide.", "err");
+        return;
+      }
+
+      const keys = unionKeysFromJson(obj).sort((a,b)=>String(a).localeCompare(String(b)));
+      if (!keys.length){
+        setLog("JSON non contiene alcuna key.", "err");
+        return;
+      }
+
+      // Load template with ExcelJS (preserves styles)
+      let tmplBuf;
+      if (templateArrayBuffer) {
+        tmplBuf = templateArrayBuffer;
+      } else {
+        tmplBuf = await readFileAsArrayBuffer(templateFile);
+      }
+
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(tmplBuf);
+
+      // Find the locales sheet
+      let worksheet = workbook.getWorksheet('locales') || workbook.worksheets[0];
+      if (!worksheet){
+        setLog("Template: nessun sheet trovato.", "err");
+        return;
+      }
+
+      // Read header row (row 1) - get all columns up to a reasonable max
+      const headerRow = worksheet.getRow(1);
+      const headerMap = new Map(); // lowercase header -> column number
+      
+      for (let col = 1; col <= 20; col++) {
+        const cell = headerRow.getCell(col);
+        let val = '';
+        if (cell.value) {
+          // Handle different cell value types (string, richText, etc.)
+          if (typeof cell.value === 'string') {
+            val = cell.value.trim();
+          } else if (cell.value.richText) {
+            val = cell.value.richText.map(r => r.text).join('').trim();
+          } else if (cell.value.text) {
+            val = cell.value.text.trim();
+          } else {
+            val = String(cell.value).trim();
+          }
+        }
+        if (val) {
+          headerMap.set(val.toLowerCase(), col);
+          console.log(`Header col ${col}: "${val}" -> mapped as "${val.toLowerCase()}"`);
+        }
+      }
+
+      // Find key and note columns
+      const keyCol = headerMap.get('key');
+      let noteCol = headerMap.get('note');
+      
+      if (!keyCol){
+        setLog("Template: manca colonna 'key' nell'header.", "err");
+        return;
+      }
+
+      // Build locale -> column map (existing in template)
+      // Also create a map from JSON locale key to column
+      const localeColMap = new Map(); // lowercase locale -> col
+      const jsonLocaleToCol = new Map(); // original JSON key -> col
+      
+      for (const [header, col] of headerMap.entries()) {
+        if (header !== 'key' && header !== 'note') {
+          localeColMap.set(header, col);
+        }
+      }
+      
+      // Map JSON locales to columns
+      for (const loc of locales) {
+        const col = localeColMap.get(loc.toLowerCase());
+        if (col) {
+          jsonLocaleToCol.set(loc, col);
+        }
+      }
+
+      // Find max used column
+      let maxCol = Math.max(...Array.from(headerMap.values()));
+      
+      // Add missing locale columns
+      const newLocales = [];
+      for (const loc of locales) {
+        if (!jsonLocaleToCol.has(loc)) {
+          // Add new column after last locale, before note
+          let newCol;
+          if (noteCol) {
+            newCol = noteCol;
+            noteCol++; // shift note
+            // Move note header
+            const noteCell = headerRow.getCell(noteCol);
+            const oldNoteCell = headerRow.getCell(newCol);
+            noteCell.value = 'note';
+            if (oldNoteCell.font) noteCell.font = Object.assign({}, oldNoteCell.font);
+            if (oldNoteCell.fill) noteCell.fill = Object.assign({}, oldNoteCell.fill);
+            if (oldNoteCell.border) noteCell.border = Object.assign({}, oldNoteCell.border);
+            if (oldNoteCell.alignment) noteCell.alignment = Object.assign({}, oldNoteCell.alignment);
+          } else {
+            newCol = maxCol + 1;
+          }
+          
+          jsonLocaleToCol.set(loc, newCol);
+          
+          // Set header for new locale
+          const newHeaderCell = headerRow.getCell(newCol);
+          newHeaderCell.value = loc;
+          // Copy style from key header
+          const keyHeaderCell = headerRow.getCell(keyCol);
+          if (keyHeaderCell.font) newHeaderCell.font = Object.assign({}, keyHeaderCell.font);
+          if (keyHeaderCell.fill) newHeaderCell.fill = Object.assign({}, keyHeaderCell.fill);
+          if (keyHeaderCell.border) newHeaderCell.border = Object.assign({}, keyHeaderCell.border);
+          if (keyHeaderCell.alignment) newHeaderCell.alignment = Object.assign({}, keyHeaderCell.alignment);
+          
+          newLocales.push(loc);
+          maxCol = Math.max(maxCol, newCol, noteCol || 0);
+        }
+      }
+      
+      headerRow.commit();
+      
+      console.log("JSON locales:", locales);
+      console.log("jsonLocaleToCol:", [...jsonLocaleToCol.entries()]);
+
+      // Get styles from row 2 of template
+      const templateDataRow = worksheet.getRow(2);
+      const colStyles = new Map();
+      for (let col = 1; col <= maxCol; col++) {
+        const cell = templateDataRow.getCell(col);
+        colStyles.set(col, {
+          font: cell.font ? Object.assign({}, cell.font) : undefined,
+          fill: cell.fill ? Object.assign({}, cell.fill) : undefined,
+          border: cell.border ? Object.assign({}, cell.border) : undefined,
+          alignment: cell.alignment ? Object.assign({}, cell.alignment) : undefined
+        });
+      }
+
+      // Clear existing data (rows 2+) by setting values to null
+      const existingRowCount = worksheet.rowCount;
+      for (let r = 2; r <= existingRowCount; r++) {
+        const row = worksheet.getRow(r);
+        for (let c = 1; c <= maxCol; c++) {
+          row.getCell(c).value = null;
+        }
+        row.commit();
+      }
+
+      // Write data rows with alternating colors
+      const alternateFill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFEAF2FF' } // Light blue for alternate rows
+      };
+      
+      let missingCount = 0;
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const rowNum = i + 2;
+        const row = worksheet.getRow(rowNum);
+        const isAlternateRow = (i % 2 === 1); // Odd rows (0-indexed) get alternate color
+        
+        // Key column
+        const keyCell = row.getCell(keyCol);
+        keyCell.value = k;
+        const keyStyle = colStyles.get(keyCol);
+        if (keyStyle) {
+          if (keyStyle.font) keyCell.font = keyStyle.font;
+          if (keyStyle.border) keyCell.border = keyStyle.border;
+          if (keyStyle.alignment) keyCell.alignment = keyStyle.alignment;
+        }
+        keyCell.fill = isAlternateRow ? alternateFill : (keyStyle && keyStyle.fill ? keyStyle.fill : undefined);
+        
+        // Locale columns
+        let hasMissing = false;
+        for (const loc of locales) {
+          const colIdx = jsonLocaleToCol.get(loc);
+          if (colIdx) {
+            const v = (obj[loc] && obj[loc][k] != null) ? String(obj[loc][k]) : "";
+            const cell = row.getCell(colIdx);
+            cell.value = v;
+            const style = colStyles.get(colIdx) || colStyles.get(2); // fallback to col 2 style
+            if (style) {
+              if (style.font) cell.font = style.font;
+              if (style.border) cell.border = style.border;
+              if (style.alignment) cell.alignment = style.alignment;
+            }
+            cell.fill = isAlternateRow ? alternateFill : (style && style.fill ? style.fill : undefined);
+            if (!v.trim()) hasMissing = true;
+          }
+        }
+        
+        // Note column (if exists)
+        if (noteCol) {
+          const noteCell = row.getCell(noteCol);
+          const noteStyle = colStyles.get(noteCol);
+          if (noteStyle) {
+            if (noteStyle.font) noteCell.font = noteStyle.font;
+            if (noteStyle.border) noteCell.border = noteStyle.border;
+            if (noteStyle.alignment) noteCell.alignment = noteStyle.alignment;
+          }
+          noteCell.fill = isAlternateRow ? alternateFill : (noteStyle && noteStyle.fill ? noteStyle.fill : undefined);
+        }
+        
+        if (hasMissing) missingCount++;
+        
+        row.commit();
+      }
+
+      // Update or remove tables to fix AutoFilter issue
+      if (worksheet.tables) {
+        const tableNames = Object.keys(worksheet.tables);
+        for (const tableName of tableNames) {
+          worksheet.removeTable(tableName);
+        }
+      }
+
+      // Add conditional formatting for empty cells (red background when key exists but translation is empty)
+      try {
+        const lastDataRow = keys.length + 1;
+        for (const [loc, colIdx] of jsonLocaleToCol.entries()) {
+          if (colIdx <= 26) { // Only for columns A-Z
+            const colLetter = String.fromCharCode(64 + colIdx);
+            const range = `${colLetter}2:${colLetter}${lastDataRow}`;
+            
+            worksheet.addConditionalFormatting({
+              ref: range,
+              rules: [
+                {
+                  type: 'expression',
+                  priority: 1,
+                  formulae: [`AND($A2<>"",${colLetter}2="")`],
+                  style: {
+                    fill: {
+                      type: 'pattern',
+                      pattern: 'solid',
+                      bgColor: { argb: 'FFFFE8E8' }
+                    }
+                  }
+                }
+              ]
+            });
+          }
+        }
+      } catch (cfErr) {
+        console.warn("Could not add conditional formatting:", cfErr);
+      }
+
+      // Generate output
+      const buffer = await workbook.xlsx.writeBuffer();
+      lastXlsxBlob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+
+      btnDownloadXlsx.disabled = false;
+
+      let msg = "XLSX generato correttamente.";
+      if (newLocales.length > 0) {
+        msg = `XLSX generato. Aggiunte colonne: ${newLocales.join(', ')}.`;
+      }
+      if (missingCount > 0) {
+        msg += ` ${missingCount} chiavi con traduzioni mancanti.`;
+      }
+
+      setLog(msg, (missingCount > 0 || newLocales.length > 0) ? "warn" : "ok");
+      
+      // Auto-download XLSX
+      downloadBlob(lastXlsxBlob, "locales.xlsx");
+    }
+
+    // ---------- Events ----------
+    xlsxInput.addEventListener('change', (e)=>{
+      excelFile = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+      btnExcelToJson.disabled = !excelFile;
+      btnDownloadJson.disabled = true;
+      btnCopyJson.disabled = true;
+      lastJsonObject = null;
+      lastJsonText = null;
+      jsonPreview.textContent = excelFile ? "(file caricato — premi “Genera JSON”)" : "(carica un xlsx e premi “Genera JSON”)";
+      kpiLocales.textContent = "-";
+      kpiKeys.textContent = "-";
+      kpiWarn.textContent = "-";
+      kpiErr.textContent = "-";
+    });
+
+    btnExcelToJson.addEventListener('click', ()=>{
+      excelToJsonFlow().catch(err=>{
+        console.error(err);
+        setLog("Errore inatteso durante Excel → JSON.", "err");
+      });
+    });
+
+    btnDownloadJson.addEventListener('click', ()=>{
+      if (!lastJsonText) return;
+      const blob = new Blob([lastJsonText], { type: "application/json;charset=utf-8" });
+      downloadBlob(blob, "locales.json");
+    });
+
+    btnCopyJson.addEventListener('click', async ()=>{
+      if (!lastJsonText) return;
+      try{
+        await navigator.clipboard.writeText(lastJsonText);
+        setLog("JSON copiato negli appunti.", "ok");
+      } catch(e){
+        setLog("Impossibile copiare (permessi clipboard). Usa Download.", "warn");
+      }
+    });
+
+    jsonInput.addEventListener('change', (e)=>{
+      jsonFile = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+      btnJsonToExcel.disabled = !(jsonFile && (templateFile || templateArrayBuffer));
+      btnDownloadXlsx.disabled = true;
+      lastXlsxBlob = null;
+      setLog(jsonFile ? "JSON caricato." : "Pronto.");
+    });
+
+    templateInput.addEventListener('change', (e)=>{
+      templateFile = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+      btnJsonToExcel.disabled = !(jsonFile && (templateFile || templateArrayBuffer));
+      btnDownloadXlsx.disabled = true;
+      lastXlsxBlob = null;
+      setLog(templateFile ? "Template caricato." : "Pronto.");
+    });
+
+    btnJsonToExcel.addEventListener('click', ()=>{
+      setLog("Generazione XLSX in corso…");
+      jsonToExcelFlow().catch(err=>{
+        console.error(err);
+        setLog("Errore inatteso durante JSON → XLSX.", "err");
+      });
+    });
+
+    btnDownloadXlsx.addEventListener('click', ()=>{
+      if (!lastXlsxBlob) return;
+      downloadBlob(lastXlsxBlob, "locales.xlsx");
+    });
+
+    // ---------- Drag & Drop Logic ----------
+    function setupDragAndDrop(areaId, inputId, nameId){
+      const area = document.getElementById(areaId);
+      const input = document.getElementById(inputId);
+      const nameBox = document.getElementById(nameId);
+
+      // Prevent defaults
+      ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        area.addEventListener(eventName, e => {
+            e.preventDefault();
+            e.stopPropagation();
+        }, false);
+      });
+
+      // Highlight
+      ['dragenter', 'dragover'].forEach(eventName => {
+        area.addEventListener(eventName, () => area.classList.add('dragover'), false);
+      });
+
+      ['dragleave', 'drop'].forEach(eventName => {
+        area.addEventListener(eventName, () => area.classList.remove('dragover'), false);
+      });
+
+      // Handle Drop
+      area.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if(files.length){
+            input.files = files;
+            updateName(files[0]);
+            // Trigger change so existing logic runs
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+
+      // Handle Input Change
+      input.addEventListener('change', function(){
+        if(this.files && this.files[0]) updateName(this.files[0]);
+        else nameBox.textContent = "";
+      });
+
+      function updateName(file){
+        nameBox.textContent = "📄 " + file.name;
+      }
+    }
+
+    // Init Drag & Drop
+    setupDragAndDrop('dropZoneXlsx', 'xlsxInput', 'fileNameXlsx');
+    setupDragAndDrop('dropZoneJson', 'jsonInput', 'fileNameJson');
+    setupDragAndDrop('dropZoneTemplate', 'templateInput', 'fileNameTemplate');
+
+    // ---------- Auto-detect template.xlsx ----------
+    (async function autoDetectTemplate(){
+      // fetch doesn't work with file:// protocol, only works when served via HTTP
+      if (window.location.protocol === 'file:') {
+        setLog("Apri via server locale per auto-detect del template.", "info");
+        return;
+      }
+      try {
+        const resp = await fetch('template.xlsx');
+        if (resp.ok && resp.status === 200) {
+          const contentType = resp.headers.get('content-type') || '';
+          // Check it's actually an xlsx file (not an HTML error page)
+          if (contentType.includes('application/') || contentType.includes('octet-stream') || contentType === '') {
+            templateArrayBuffer = await resp.arrayBuffer();
+            if (templateArrayBuffer.byteLength > 0) {
+              document.getElementById('templateFieldManual').style.display = 'none';
+              document.getElementById('templateFieldAuto').style.display = 'flex';
+              setLog("Template template.xlsx caricato automaticamente.", "ok");
+            }
+          }
+        }
+      } catch(e) {
+        // template.xlsx not found, user must upload manually
+      }
+    })();
+</script>
+</body>
+</html>
